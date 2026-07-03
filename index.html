@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Live Interpreter</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Interpreter">
+  <meta name="theme-color" content="#1a1a2e">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #1a1a2e;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      color: white;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    header {
+      text-align: center;
+      padding: 24px 16px 12px;
+      background: rgba(255,255,255,0.05);
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    header h1 { font-size: 1.4rem; font-weight: 700; }
+    header p { font-size: 0.8rem; color: rgba(255,255,255,0.45); margin-top: 4px; }
+
+    .buttons {
+      display: flex;
+      gap: 12px;
+      padding: 20px 16px 12px;
+    }
+    .speak-btn {
+      flex: 1;
+      height: 155px;
+      border: none;
+      border-radius: 24px;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.12s, box-shadow 0.12s;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .speak-btn .icon { font-size: 2.4rem; }
+    .speak-btn .sub { font-size: 0.78rem; opacity: 0.8; }
+    .en-btn { background: linear-gradient(140deg, #2b6cb0, #4299e1); }
+    .es-btn { background: linear-gradient(140deg, #9b2c2c, #fc8181); }
+    .speak-btn.listening {
+      transform: scale(0.95);
+      animation: glow 1.2s infinite;
+    }
+    @keyframes glow {
+      0%, 100% { box-shadow: 0 0 0 3px rgba(255,255,255,0.35); }
+      50%       { box-shadow: 0 0 0 9px rgba(255,255,255,0.1); }
+    }
+    .speak-btn:disabled { opacity: 0.35; pointer-events: none; }
+
+    .live-box {
+      margin: 0 16px 6px;
+      background: rgba(255,255,255,0.07);
+      border-radius: 14px;
+      padding: 12px 16px;
+      min-height: 54px;
+      font-size: 0.95rem;
+      line-height: 1.55;
+      display: flex;
+      align-items: center;
+    }
+    .live-box.empty { color: rgba(255,255,255,0.28); font-style: italic; }
+
+    .status-bar {
+      text-align: center;
+      font-size: 0.78rem;
+      padding: 5px 16px 10px;
+      color: rgba(255,255,255,0.38);
+      transition: color 0.2s;
+    }
+    .status-bar.active { color: #68d391; }
+    .status-bar.error  { color: #fc8181; }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 16px 8px;
+      font-size: 0.7rem;
+      color: rgba(255,255,255,0.28);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+    .divider::before, .divider::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: rgba(255,255,255,0.1);
+    }
+
+    .history {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 0 16px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg {
+      max-width: 86%;
+      padding: 10px 14px;
+      border-radius: 16px;
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
+    .msg.en {
+      background: rgba(66,153,225,0.2);
+      border: 1px solid rgba(66,153,225,0.35);
+      align-self: flex-start;
+      border-bottom-left-radius: 4px;
+    }
+    .msg.es {
+      background: rgba(252,129,129,0.2);
+      border: 1px solid rgba(252,129,129,0.35);
+      align-self: flex-end;
+      border-bottom-right-radius: 4px;
+    }
+    .msg .lbl   { font-size: 0.68rem; opacity: 0.55; margin-bottom: 3px; }
+    .msg .orig  { opacity: 0.65; font-size: 0.82rem; margin-bottom: 3px; }
+    .msg .trans { font-weight: 600; }
+
+    .footer {
+      padding: 10px 16px 28px;
+      text-align: center;
+    }
+    .footer button {
+      background: none;
+      border: 1px solid rgba(255,255,255,0.15);
+      color: rgba(255,255,255,0.35);
+      padding: 7px 22px;
+      border-radius: 20px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🌐 Live Interpreter</h1>
+  <p>Tap a button, speak — translation plays aloud automatically</p>
+</header>
+
+<div class="buttons">
+  <button class="speak-btn en-btn" id="enBtn" onclick="startListening('en')">
+    <span class="icon">🎤</span>
+    <span>Speak English</span>
+    <span class="sub">🇺🇸 → 🇪🇸</span>
+  </button>
+  <button class="speak-btn es-btn" id="esBtn" onclick="startListening('es')">
+    <span class="icon">🎤</span>
+    <span>Hablar Español</span>
+    <span class="sub">🇪🇸 → 🇺🇸</span>
+  </button>
+</div>
+
+<div class="live-box empty" id="liveBox">Tap a button and speak…</div>
+<div class="status-bar" id="statusBar">Ready</div>
+
+<div class="divider">Conversation</div>
+
+<div class="history" id="history"></div>
+
+<div class="footer">
+  <button onclick="clearAll()">Clear Conversation</button>
+</div>
+
+<script>
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recog = null;
+  let activeLang = null;
+  let listening = false;
+
+  function startListening(lang) {
+    if (!SR) { setStatus('Speech recognition not available — try Safari', 'error'); return; }
+
+    if (listening && activeLang === lang) { recog && recog.stop(); return; }
+    if (recog) recog.abort();
+
+    activeLang = lang;
+    listening = true;
+    setBtns(lang);
+
+    setLive('Listening…', false);
+    setStatus('Listening…', 'active');
+
+    recog = new SR();
+    recog.lang = lang === 'en' ? 'en-US' : 'es-ES';
+    recog.interimResults = true;
+    recog.maxAlternatives = 1;
+
+    recog.onresult = (e) => {
+      const text = Array.from(e.results).map(r => r[0].transcript).join('');
+      setLive(text, false);
+      if (e.results[e.results.length - 1].isFinal) doTranslate(text, lang);
+    };
+
+    recog.onerror = (e) => { setStatus('Error: ' + e.error, 'error'); resetBtns(); };
+    recog.onend = () => resetBtns();
+    recog.start();
+  }
+
+  async function doTranslate(text, fromLang) {
+    if (!text.trim()) return;
+    const toLang = fromLang === 'en' ? 'es' : 'en';
+    setStatus('Translating…', 'active');
+    try {
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${fromLang}|${toLang}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      if (data.responseStatus === 200) {
+        const translated = data.responseData.translatedText;
+        addMessage(text, translated, fromLang);
+        speak(translated, toLang);
+        setLive(translated, false);
+        setStatus('✓ Done', 'active');
+        setTimeout(() => setStatus('Ready', ''), 2200);
+      } else {
+        setStatus('Translation failed — try again', 'error');
+      }
+    } catch(e) {
+      setStatus('No internet — need connection for translation', 'error');
+    }
+  }
+
+  function speak(text, lang) {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang === 'en' ? 'en-US' : 'es-ES';
+    u.rate = 0.88;
+    u.pitch = 1;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }
+
+  function addMessage(original, translated, fromLang) {
+    const h = document.getElementById('history');
+    const fromFlag = fromLang === 'en' ? '🇺🇸 English' : '🇪🇸 Español';
+    const toFlag   = fromLang === 'en' ? '🇪🇸 Español' : '🇺🇸 English';
+    const d = document.createElement('div');
+    d.className = 'msg ' + fromLang;
+    d.innerHTML = `<div class="lbl">${fromFlag} → ${toFlag}</div>
+                   <div class="orig">${escHtml(original)}</div>
+                   <div class="trans">${escHtml(translated)}</div>`;
+    h.appendChild(d);
+    h.scrollTop = h.scrollHeight;
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function setBtns(activeLang) {
+    const en = document.getElementById('enBtn');
+    const es = document.getElementById('esBtn');
+    if (activeLang === 'en') {
+      en.classList.add('listening');
+      en.querySelector('.icon').textContent = '⏹';
+      es.disabled = true;
+    } else {
+      es.classList.add('listening');
+      es.querySelector('.icon').textContent = '⏹';
+      en.disabled = true;
+    }
+  }
+
+  function resetBtns() {
+    listening = false; activeLang = null;
+    ['enBtn','esBtn'].forEach(id => {
+      const b = document.getElementById(id);
+      b.classList.remove('listening');
+      b.querySelector('.icon').textContent = '🎤';
+      b.disabled = false;
+    });
+    setStatus('Ready', '');
+  }
+
+  function setLive(text, empty) {
+    const el = document.getElementById('liveBox');
+    el.textContent = text;
+    el.className = 'live-box' + (empty ? ' empty' : '');
+  }
+
+  function setStatus(msg, cls) {
+    const el = document.getElementById('statusBar');
+    el.textContent = msg;
+    el.className = 'status-bar ' + (cls || '');
+  }
+
+  function clearAll() {
+    document.getElementById('history').innerHTML = '';
+    setLive('Tap a button and speak…', true);
+    setStatus('Ready', '');
+  }
+</script>
+</body>
+</html>
